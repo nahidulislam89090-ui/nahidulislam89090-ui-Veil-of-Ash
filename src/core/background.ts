@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { DEPTH, GAME } from '@/config/game';
 import type { Theme } from '@/types';
+import { isLowEndDevice } from '@/utils/mobile';
 import { seededRandom } from '@/utils/math';
 
 /** Layered silhouettes are drawn once and scroll at different rates. */
@@ -14,7 +15,8 @@ export function createBackground(scene: Phaser.Scene, theme: Theme, widthPx: num
   sky.fillEllipse(GAME.WIDTH-188, 101, 74, 5);
   sky.fillEllipse(GAME.WIDTH-146, 135, 58, 4);
   sky.fillStyle(0xe7bf9a, 0.55);
-  for (let i=0; i<60; i++) sky.fillCircle(rand()*GAME.WIDTH, 10+rand()*210, rand()>0.9 ? 1.5 : 0.8);
+  const starCount = isLowEndDevice() ? 30 : 60;
+  for (let i=0; i<starCount; i++) sky.fillCircle(rand()*GAME.WIDTH, 10+rand()*210, rand()>0.9 ? 1.5 : 0.8);
 
   const far = scene.add.graphics().setScrollFactor(0.18).setDepth(DEPTH.hills);
   const farWidth = widthPx*0.18+GAME.WIDTH;

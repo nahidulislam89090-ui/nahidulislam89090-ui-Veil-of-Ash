@@ -6,6 +6,7 @@ import { getLevel, nextLevel } from '@/levels/worlds';
 import { gameState } from '@/systems/GameState';
 import { save } from '@/systems/SaveManager';
 import { Button } from '@/ui/Button';
+import { isTouchDevice } from '@/utils/mobile';
 import type { RunResult } from '@/types';
 
 /** End-of-level / game-over screen. */
@@ -90,30 +91,46 @@ export class ResultScene extends Phaser.Scene {
     }
 
     if (complete && next) {
-      new Button(this, GAME.WIDTH / 2, 392, `Next: ${next.name}`, {
+      new Button(this, GAME.WIDTH / 2, 386, `Next: ${next.name}`, {
         primary: true,
         onClick: () => this.startNext(next.id),
       });
-      new Button(this, GAME.WIDTH / 2, 452, 'Retry this level', { onClick: () => this.retry() });
+      new Button(this, GAME.WIDTH / 2 - 126, 446, 'Retry level', {
+        width: 236,
+        onClick: () => this.retry(),
+      });
+      new Button(this, GAME.WIDTH / 2 + 126, 446, 'Level select', {
+        width: 236,
+        onClick: () => this.toSelect(),
+      });
     } else {
-      new Button(this, GAME.WIDTH / 2, 392, complete ? 'Replay final stage' : 'Try again', {
+      new Button(this, GAME.WIDTH / 2, 386, complete ? 'Replay final stage' : 'Try again', {
         primary: !complete,
         onClick: () => this.retry(),
       });
-      new Button(this, GAME.WIDTH / 2, 452, 'Return to homepage', { onClick: () => this.toHome() });
+      new Button(this, GAME.WIDTH / 2 - 126, 446, 'Level select', {
+        width: 236,
+        onClick: () => this.toSelect(),
+      });
+      new Button(this, GAME.WIDTH / 2 + 126, 446, 'Home', {
+        width: 236,
+        onClick: () => this.toHome(),
+      });
     }
 
-    this.add
-      .text(
-        GAME.WIDTH / 2,
-        GAME.HEIGHT - 26,
-        complete && next
-          ? 'ENTER  next      R  retry      ESC  level select'
-          : 'ENTER / ESC  level select      R  retry',
-        { fontFamily: GAME.MONO, fontSize: '12px', color: '#c9d6e8' },
-      )
-      .setOrigin(0.5)
-      .setDepth(DEPTH.overlay);
+    if (!isTouchDevice()) {
+      this.add
+        .text(
+          GAME.WIDTH / 2,
+          GAME.HEIGHT - 26,
+          complete && next
+            ? 'ENTER  next      R  retry      ESC  level select'
+            : 'ENTER / ESC  level select      R  retry',
+          { fontFamily: GAME.MONO, fontSize: '12px', color: '#c9d6e8' },
+        )
+        .setOrigin(0.5)
+        .setDepth(DEPTH.overlay);
+    }
 
     this.input.keyboard?.on('keydown-ENTER', () => {
       if (complete && next) this.startNext(next.id);

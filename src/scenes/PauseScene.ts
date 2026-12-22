@@ -5,6 +5,7 @@ import { toggleMute, isMuted } from '@/core/sfx';
 import { isMusicEnabled, setMusicEnabled } from '@/core/music';
 import { getFighter, setFighter } from '@/systems/Fighter';
 import { input } from '@/systems/InputManager';
+import { isTouchDevice } from '@/utils/mobile';
 
 /** Pause overlay. Runs above the frozen game scene. */
 export class PauseScene extends Phaser.Scene {
@@ -54,9 +55,11 @@ export class PauseScene extends Phaser.Scene {
       width: 236, onClick: () => this.quit(),
     });
 
-    this.add.text(GAME.WIDTH/2, 476, 'J katana  ·  K shuriken  ·  F pulse  ·  Q dash  ·  G echo  ·  H surge', {
-      fontFamily: GAME.MONO, fontSize: '15px', color: '#e2b784',
-    }).setOrigin(0.5).setDepth(DEPTH.overlay);
+    if (!isTouchDevice()) {
+      this.add.text(GAME.WIDTH/2, 476, 'J katana  ·  K shuriken  ·  F pulse  ·  Q dash  ·  G echo  ·  H surge', {
+        fontFamily: GAME.MONO, fontSize: '15px', color: '#e2b784',
+      }).setOrigin(0.5).setDepth(DEPTH.overlay);
+    }
 
     this.input.keyboard?.on('keydown-ESC', () => this.resume());
     this.input.keyboard?.on('keydown-P', () => this.resume());

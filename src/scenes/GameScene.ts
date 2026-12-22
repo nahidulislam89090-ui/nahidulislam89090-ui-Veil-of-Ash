@@ -24,6 +24,7 @@ import { LevelManager } from '@/systems/LevelManager';
 import { save } from '@/systems/SaveManager';
 import { bindConfirmKey, type ConfirmKeyHandle } from '@/ui/ConfirmKey';
 import { TuningPanel } from '@/ui/TuningPanel';
+import { isTouchDevice, particleScale } from '@/utils/mobile';
 import type { LevelDef, RunResult } from '@/types';
 
 export interface WorldGroups {
@@ -110,9 +111,10 @@ export class GameScene extends Phaser.Scene {
 
     const spawn = this.level.tileToWorld(def.playerStart.x, def.playerStart.y);
     this.player = createPlayer(this, spawn.x, spawn.y);
-    this.npcPrompt = this.add.text(0, 0, 'E · Talk', {
-      fontFamily: GAME.MONO, fontSize: '13px', color: '#f4d3a7',
-      backgroundColor: '#211820', padding: { x: 7, y: 4 },
+    const useTouch = isTouchDevice();
+    this.npcPrompt = this.add.text(0, 0, useTouch ? 'Tap · Talk' : 'E · Talk', {
+      fontFamily: GAME.MONO, fontSize: useTouch ? '14px' : '13px', color: '#f4d3a7',
+      backgroundColor: '#211820ee', padding: useTouch ? { x: 12, y: 8 } : { x: 7, y: 4 },
     }).setOrigin(0.5, 1).setDepth(DEPTH.npcs + 2).setVisible(false)
       .setInteractive({ useHandCursor: true });
     this.npcPrompt.on('pointerdown', () => input.requestInteract());
@@ -189,9 +191,16 @@ export class GameScene extends Phaser.Scene {
 
   private setupCamera(): void {
     const cam = this.cameras.main;
+    const useTouch = isTouchDevice();
     cam.setBounds(0, 0, this.level.widthPx, Math.max(this.level.heightPx, GAME.HEIGHT));
     cam.startFollow(this.player, true, 0.14, 0.14);
-    cam.setDeadzone(150, 90);
+    // Keep the player slightly higher on touch screens so ground/hazards stay above controls.
+    if (useTouch) {
+      cam.setFollowOffset(0, -28);
+      cam.setDeadzone(115, 72);
+    } else {
+      cam.setDeadzone(150, 90);
+    }
     cam.fadeIn(220, 0, 0, 0);
   }
 
@@ -495,6 +504,7 @@ export class GameScene extends Phaser.Scene {
   /* ------------------------------------------------------------ effects */
 
   private burst(x: number, y: number, tint: number, quantity: number): void {
+    const scaled = Math.max(2, Math.round(quantity * particleScale()));
     const emitter = this.add.particles(x, y, TEX.particle, {
       speed: { min: 60, max: 190 },
       angle: { min: 200, max: 340 },
@@ -506,7 +516,7 @@ export class GameScene extends Phaser.Scene {
       emitting: false,
     });
     emitter.setDepth(DEPTH.effects);
-    emitter.explode(quantity);
+    emitter.explode(scaled);
     this.time.delayedCall(700, () => emitter.destroy());
   }
 }

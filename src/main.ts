@@ -23,6 +23,9 @@ const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
+  input: {
+    activePointers: 6,
+  },
   physics: {
     default: 'arcade',
     arcade: {
@@ -53,5 +56,23 @@ declare global {
 }
 
 window.__DECODIFY__ = game;
+
+// Refit cleanly when mobile browser address bars expand/collapse or orientation changes.
+const refreshScale = (): void => {
+  if (!game.scale) return;
+  game.scale.refresh();
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('orientationchange', () => {
+    window.setTimeout(refreshScale, 120);
+  });
+  window.visualViewport?.addEventListener('resize', refreshScale);
+  // Prevent accidental pinch-zoom and text selection during gameplay on iOS Safari.
+  document.addEventListener('gesturestart', (event) => event.preventDefault());
+  document.addEventListener('contextmenu', (event) => {
+    if ((event.target as HTMLElement | null)?.closest('#game')) event.preventDefault();
+  });
+}
 
 export default game;

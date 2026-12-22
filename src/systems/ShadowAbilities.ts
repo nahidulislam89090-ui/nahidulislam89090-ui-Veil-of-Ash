@@ -22,6 +22,7 @@ const COOLDOWN: Record<Ability, number> = {
   katana: 420,
   shuriken: 560,
 };
+const ABILITY_LIST: readonly Ability[] = Object.keys(COOLDOWN) as Ability[];
 
 interface Echo { x: number; y: number; dir: number; life: number; hit: Set<Enemy> }
 interface Shuriken { x: number; y: number; dir: number; life: number; rotation: number }
@@ -54,7 +55,8 @@ export class ShadowAbilities {
   remaining(ability: Ability, time: number): number { return this.cooldowns.remaining(ability, time); }
 
   update(time: number, delta: number): void {
-    for (const ability of Object.keys(COOLDOWN) as Ability[]) {
+    for (let i = 0; i < ABILITY_LIST.length; i += 1) {
+      const ability = ABILITY_LIST[i];
       const pressed = Phaser.Input.Keyboard.JustDown(this.keys[ability]);
       if ((pressed || this.queued.has(ability)) && this.cooldowns.tryUse(ability, time)) {
         this.activate(ability, time);
@@ -82,12 +84,15 @@ export class ShadowAbilities {
       const start = -1.25 + progress * 0.35;
       const end = 0.85 + progress * 0.35;
       this.graphics.lineStyle(5, 0xf4d9a2, alpha);
-      let previous: { x: number; y: number } | undefined;
+      let prevX = 0;
+      let prevY = 0;
       for (let i = 0; i <= 10; i += 1) {
         const angle = start + (end - start) * (i / 10);
-        const point = { x: effect.x + effect.dir * Math.cos(angle) * 62, y: effect.y + Math.sin(angle) * 43 };
-        if (previous) this.graphics.lineBetween(previous.x, previous.y, point.x, point.y);
-        previous = point;
+        const px = effect.x + effect.dir * Math.cos(angle) * 62;
+        const py = effect.y + Math.sin(angle) * 43;
+        if (i > 0) this.graphics.lineBetween(prevX, prevY, px, py);
+        prevX = px;
+        prevY = py;
       }
     }
   }

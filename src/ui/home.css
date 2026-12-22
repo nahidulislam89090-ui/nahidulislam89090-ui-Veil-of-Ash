@@ -1,9 +1,9 @@
-.veil-home { position:fixed; inset:0; z-index:10; overflow:hidden; background:#17151e; color:#f1e3d2; display:grid; place-items:center; font-family:system-ui,sans-serif }
+.veil-home { position:fixed; inset:0; z-index:10; overflow:hidden; background:#17151e; color:#f1e3d2; display:grid; place-items:center; font-family:system-ui,sans-serif; padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px); box-sizing:border-box; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent }
 .veil-home-scene { position:absolute; inset:0; background:#241c25 url('/assets/veil-ash-landscape.svg') 64% center/cover no-repeat; overflow:hidden }
 .veil-home-scene:after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,rgba(19,17,25,.80),rgba(19,17,25,.12) 70%); pointer-events:none }
-.veil-home-center { position:relative; z-index:1; text-align:center; padding:24px; display:flex; align-items:center; flex-direction:column; gap:32px }
-.veil-home h1 { font:500 clamp(60px,11vw,156px)/.95 Georgia,serif; letter-spacing:-.06em; margin:0; text-shadow:0 3px 24px #16111c }
-.veil-start { background:#993e3b; color:#fff0de; border:1px solid #cf8461; border-radius:3px; font:600 15px system-ui,sans-serif; letter-spacing:.12em; padding:17px 32px; cursor:pointer; transition:background .18s,transform .18s }
+.veil-home-center { position:relative; z-index:1; text-align:center; padding:24px; display:flex; align-items:center; flex-direction:column; gap:clamp(16px,4vh,32px) }
+.veil-home h1 { font:500 clamp(44px,11vw,156px)/.95 Georgia,serif; letter-spacing:-.06em; margin:0; text-shadow:0 3px 24px #16111c }
+.veil-start { background:#993e3b; color:#fff0de; border:1px solid #cf8461; border-radius:3px; font:600 15px system-ui,sans-serif; letter-spacing:.12em; padding:17px 32px; min-height:52px; cursor:pointer; touch-action:manipulation; transition:background .18s,transform .18s }
 .veil-start:hover { background:#b14b42; transform:translateY(-2px) }
 .veil-start:focus-visible { outline:2px solid #f0c18c; outline-offset:5px }
 .veil-patrol { position:absolute; bottom:13%; width:32px; height:32px; background:url('/assets/patrol.svg') center/contain no-repeat; image-rendering:pixelated; z-index:1; opacity:.9 }

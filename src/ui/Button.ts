@@ -42,9 +42,14 @@ export class Button extends Phaser.GameObjects.Container {
     this.setInteractive({ useHandCursor: true });
 
     this.on('pointerover', () => this.bg.setFillStyle(this.hover));
-    this.on('pointerout', () => this.bg.setFillStyle(this.normal));
-    this.on('pointerdown', () => {
+    this.on('pointerout', () => {
+      this.setScale(1);
       this.bg.setFillStyle(this.normal);
+    });
+    this.on('pointerup', () => this.setScale(1));
+    this.on('pointerdown', () => {
+      this.setScale(0.96);
+      this.bg.setFillStyle(this.hover);
       options.onClick();
     });
 

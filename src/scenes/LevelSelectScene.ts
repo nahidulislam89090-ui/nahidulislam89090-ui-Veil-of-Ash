@@ -5,6 +5,8 @@ import { createBackground } from '@/core/background';
 import { WORLDS, type World } from '@/levels/worlds';
 import { save } from '@/systems/SaveManager';
 import { gameState } from '@/systems/GameState';
+import { Button } from '@/ui/Button';
+import { isTouchDevice } from '@/utils/mobile';
 import type { LevelDef } from '@/types';
 
 interface Card {
@@ -68,11 +70,20 @@ export class LevelSelectScene extends Phaser.Scene {
       worldIndex += 1;
     }
 
+    const useTouch = isTouchDevice();
+    new Button(this, 76, 46, '← Back', {
+      width: 116,
+      height: 44,
+      onClick: () => this.scene.start(SCENES.TITLE),
+    });
+
     this.add
       .text(
         GAME.WIDTH / 2,
         GAME.HEIGHT - 34,
-        '← →  select        ENTER  play        1-9  quick play        ESC  back',
+        useTouch
+          ? 'Tap any unlocked stage to play'
+          : '← →  select        ENTER  play        1-9  quick play        ESC  back',
         { fontFamily: GAME.MONO, fontSize: '13px', color: '#dbe7ff' },
       )
       .setOrigin(0.5);
