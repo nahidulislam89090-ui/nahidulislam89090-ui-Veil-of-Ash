@@ -1,0 +1,22 @@
+.veil-home { position:fixed; inset:0; z-index:10; overflow:hidden; background:#17151e; color:#f1e3d2; display:grid; place-items:center; font-family:system-ui,sans-serif }
+.veil-home-scene { position:absolute; inset:0; background:#241c25 url('/assets/veil-ash-landscape.svg') 64% center/cover no-repeat; overflow:hidden }
+.veil-home-scene:after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,rgba(19,17,25,.80),rgba(19,17,25,.12) 70%); pointer-events:none }
+.veil-home-center { position:relative; z-index:1; text-align:center; padding:24px; display:flex; align-items:center; flex-direction:column; gap:32px }
+.veil-home h1 { font:500 clamp(60px,11vw,156px)/.95 Georgia,serif; letter-spacing:-.06em; margin:0; text-shadow:0 3px 24px #16111c }
+.veil-start { background:#993e3b; color:#fff0de; border:1px solid #cf8461; border-radius:3px; font:600 15px system-ui,sans-serif; letter-spacing:.12em; padding:17px 32px; cursor:pointer; transition:background .18s,transform .18s }
+.veil-start:hover { background:#b14b42; transform:translateY(-2px) }
+.veil-start:focus-visible { outline:2px solid #f0c18c; outline-offset:5px }
+.veil-patrol { position:absolute; bottom:13%; width:32px; height:32px; background:url('/assets/patrol.svg') center/contain no-repeat; image-rendering:pixelated; z-index:1; opacity:.9 }
+.patrol-one { left:15%; animation:patrol 18s linear infinite }
+.patrol-two { left:60%; bottom:16%; width:24px; height:24px; animation:patrol 24s linear infinite reverse }
+.veil-mist { position:absolute; inset:60% -20% 15%; background:linear-gradient(90deg,transparent,#b5755722,transparent); animation:mist 18s ease-in-out infinite alternate }
+.veil-embers { position:absolute; inset:0; background-image:radial-gradient(1px 1px at 20% 30%,#d99765 80%,transparent),radial-gradient(1px 1px at 70% 70%,#c97b56 80%,transparent); background-size:137px 113px,191px 157px; opacity:.35; animation:embers 14s linear infinite }
+@keyframes patrol { 0% { transform:translateX(0) scaleX(1) } 49% { transform:translateX(22vw) scaleX(1) } 50% { transform:translateX(22vw) scaleX(-1) } 99% { transform:translateX(0) scaleX(-1) } 100% { transform:translateX(0) scaleX(1) } }
+@keyframes mist { to { transform:translateX(10%) } }
+@keyframes embers { to { background-position:35px -113px,-25px -157px } }
+@media(prefers-reduced-motion:reduce) { .veil-home * { animation:none!important; transition:none!important } }
+.veil-patrol { width:64px; height:64px; background-size:200% 100%; animation:patrol 18s linear infinite,walk 0.55s steps(1) infinite }
+.patrol-two { width:48px; height:48px; animation:patrol 24s linear infinite reverse,walk 0.7s steps(1) infinite }
+@keyframes walk { 0%,100% { background-position:0 0 } 50% { background-position:100% 0 } }
+
+@media(prefers-reduced-motion:reduce) { .veil-home * { animation:none!important; transition:none!important } }

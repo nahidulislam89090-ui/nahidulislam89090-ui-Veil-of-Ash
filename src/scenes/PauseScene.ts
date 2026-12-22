@@ -1,0 +1,87 @@
+import Phaser from 'phaser';
+import { DEPTH, GAME, SCENES } from '@/config/game';
+import { Button } from '@/ui/Button';
+import { toggleMute, isMuted } from '@/core/sfx';
+import { isMusicEnabled, setMusicEnabled } from '@/core/music';
+import { getFighter, setFighter } from '@/systems/Fighter';
+import { input } from '@/systems/InputManager';
+
+/** Pause overlay. Runs above the frozen game scene. */
+export class PauseScene extends Phaser.Scene {
+  private levelId = '1-1';
+
+  constructor() {
+    super(SCENES.PAUSE);
+  }
+
+  create(data: { levelId?: string }): void {
+    this.levelId = data.levelId ?? '1-1';
+    input.clearTransient();
+
+    this.add
+      .rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, 0x05080d, 0.72)
+      .setOrigin(0)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.overlay - 1);
+
+    this.add
+      .text(GAME.WIDTH / 2, 72, 'PAUSED', {
+        fontFamily: GAME.FONT,
+        fontSize: '52px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        stroke: '#0b1220',
+        strokeThickness: 8,
+      })
+      .setOrigin(0.5)
+      .setDepth(DEPTH.overlay);
+
+    new Button(this, GAME.WIDTH/2, 150, 'Resume', { primary: true, onClick: () => this.resume() });
+    new Button(this, GAME.WIDTH/2, 208, 'Restart level', { onClick: () => this.restart() });
+    new Button(this, GAME.WIDTH/2-126, 270, isMuted() ? 'Sound off' : 'Sound on', {
+      width: 236, onClick: () => { toggleMute(); this.scene.restart({ levelId: this.levelId }); },
+    });
+    new Button(this, GAME.WIDTH/2+126, 270, isMusicEnabled() ? 'Music on' : 'Music off', {
+      width: 236, onClick: () => { setMusicEnabled(!isMusicEnabled()); this.scene.restart({ levelId: this.levelId }); },
+    });
+    new Button(this, GAME.WIDTH/2, 330, getFighter() === 'ash' ? 'Next: Dawn wanderer' : 'Next: Ash wanderer', {
+      onClick: () => { setFighter(getFighter() === 'ash' ? 'dawn' : 'ash'); this.scene.restart({ levelId: this.levelId }); },
+    });
+    new Button(this, GAME.WIDTH/2-126, 390, 'Level select', {
+      width: 236, onClick: () => this.quit(SCENES.LEVEL_SELECT),
+    });
+    new Button(this, GAME.WIDTH/2+126, 390, 'Return to homepage', {
+      width: 236, onClick: () => this.quit(),
+    });
+
+    this.add.text(GAME.WIDTH/2, 476, 'J katana  ·  K shuriken  ·  F pulse  ·  Q dash  ·  G echo  ·  H surge', {
+      fontFamily: GAME.MONO, fontSize: '15px', color: '#e2b784',
+    }).setOrigin(0.5).setDepth(DEPTH.overlay);
+
+    this.input.keyboard?.on('keydown-ESC', () => this.resume());
+    this.input.keyboard?.on('keydown-P', () => this.resume());
+    this.input.keyboard?.on('keydown-R', () => this.restart());
+    this.input.keyboard?.on('keydown-Q', () => this.quit());
+  }
+
+  private resume(): void {
+    this.scene.resume(SCENES.GAME);
+    this.scene.stop();
+  }
+
+  private restart(): void {
+    const manager = this.scene.manager;
+    manager.stop(SCENES.PAUSE);
+    manager.stop(SCENES.HUD);
+    manager.stop(SCENES.GAME);
+    manager.start(SCENES.GAME, { levelId: this.levelId });
+  }
+
+  private quit(destination: string = SCENES.TITLE): void {
+    const manager = this.scene.manager;
+    manager.stop(SCENES.PAUSE);
+    manager.stop(SCENES.HUD);
+    manager.stop(SCENES.GAME);
+    manager.start(destination);
+  }
+}
