@@ -16,12 +16,13 @@ const config: Phaser.Types.Core.GameConfig = {
   parent: 'game',
   width: GAME.WIDTH,
   height: GAME.HEIGHT,
-  backgroundColor: '#0d1117',
+  backgroundColor: '#17151e',
   pixelArt: true,
   roundPixels: true,
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
+    expandParent: true,
   },
   input: {
     activePointers: 6,
@@ -57,17 +58,24 @@ declare global {
 
 window.__DECODIFY__ = game;
 
-// Refit cleanly when mobile browser address bars expand/collapse or orientation changes.
+// Refit cleanly when mobile browser address bars expand/collapse, fullscreen toggles, or orientation changes.
+let rafId = 0;
 const refreshScale = (): void => {
   if (!game.scale) return;
-  game.scale.refresh();
+  if (rafId) window.cancelAnimationFrame(rafId);
+  rafId = window.requestAnimationFrame(() => {
+    rafId = 0;
+    game.scale.refresh();
+  });
 };
 
 if (typeof window !== 'undefined') {
+  window.addEventListener('resize', refreshScale);
   window.addEventListener('orientationchange', () => {
     window.setTimeout(refreshScale, 120);
   });
   window.visualViewport?.addEventListener('resize', refreshScale);
+  document.addEventListener('fullscreenchange', refreshScale);
   // Prevent accidental pinch-zoom and text selection during gameplay on iOS Safari.
   document.addEventListener('gesturestart', (event) => event.preventDefault());
   document.addEventListener('contextmenu', (event) => {

@@ -1,256 +1,278 @@
-import Phaser from 'phaser';
-import { DEPTH, GAME, SCENES } from '@/config/game';
+import type Phaser from 'phaser';
+import { SCENES } from '@/config/game';
 import type { GameScene } from '@/scenes/GameScene';
 import type { Ability } from '@/systems/ShadowAbilities';
 import { input } from '@/systems/InputManager';
 import type { TouchMoveAction } from '@/systems/touchTracker';
-
-interface MoveControl {
-  action: TouchMoveAction;
-  circle: Phaser.GameObjects.Arc;
-  label: Phaser.GameObjects.Text;
-  pointers: Set<number>;
-}
+import './touchControls.css';
 
 interface AbilityControl {
   ability: Ability;
-  circle: Phaser.GameObjects.Arc;
-  icon: Phaser.GameObjects.Text;
-  caption: Phaser.GameObjects.Text;
+  button: HTMLButtonElement;
+  iconEl: HTMLSpanElement;
   defaultIcon: string;
-  baseFill: number;
   lastText: string;
   lastCooling: boolean;
 }
 
-const ABILITY_LAYOUT: ReadonlyArray<{
+interface MoveControl {
+  action: TouchMoveAction;
+  button: HTMLButtonElement;
+  pointers: Set<number>;
+}
+
+const ABILITY_DEFS: ReadonlyArray<{
   ability: Ability;
-  x: number;
-  y: number;
-  radius: number;
   icon: string;
-  caption: string;
-  fill: number;
+  label: string;
+  className: string;
+  aria: string;
 }> = [
-  { ability: 'katana', x: GAME.WIDTH - 190, y: GAME.HEIGHT - 64, radius: 30, icon: '⚔', caption: 'SLASH', fill: 0x963e3a },
-  { ability: 'shuriken', x: GAME.WIDTH - 178, y: GAME.HEIGHT - 142, radius: 30, icon: '✦', caption: 'STAR', fill: 0x7c3e40 },
-  { ability: 'dash', x: GAME.WIDTH - 96, y: GAME.HEIGHT - 188, radius: 30, icon: '»', caption: 'DASH', fill: 0x5c3c45 },
-  { ability: 'pulse', x: GAME.WIDTH - 266, y: GAME.HEIGHT - 64, radius: 28, icon: '◎', caption: 'PULSE', fill: 0x613537 },
-  { ability: 'echo', x: GAME.WIDTH - 254, y: GAME.HEIGHT - 142, radius: 28, icon: '◈', caption: 'ECHO', fill: 0x4b3546 },
-  { ability: 'surge', x: GAME.WIDTH - 178, y: GAME.HEIGHT - 216, radius: 28, icon: '✹', caption: 'SURGE', fill: 0x87473a },
+  { ability: 'katana', icon: '⚔', label: 'SLASH', className: 'vt-katana', aria: 'Katana slash' },
+  { ability: 'shuriken', icon: '✦', label: 'STAR', className: 'vt-shuriken', aria: 'Throw shuriken' },
+  { ability: 'dash', icon: '»', label: 'DASH', className: 'vt-dash', aria: 'Shadow dash' },
+  { ability: 'pulse', icon: '◎', label: 'PULSE', className: 'vt-pulse', aria: 'Shadow pulse' },
+  { ability: 'echo', icon: '◈', label: 'ECHO', className: 'vt-echo', aria: 'Shadow echo' },
+  { ability: 'surge', icon: '✹', label: 'SURGE', className: 'vt-surge', aria: 'Shadow surge' },
 ];
 
+type FullscreenDoc = Document & {
+  webkitFullscreenEnabled?: boolean;
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+};
+
+type FullscreenEl = HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
 /**
- * Multi-touch controls for mobile devices.
+ * Edge-anchored multi-touch DOM controls for mobile devices.
  *
- * Uses pointer IDs via InputManager so simultaneous movement, jumping,
- * double-jumping, and ability activations remain responsive without conflicts.
- * Styled to match Veil of Ash's lacquer-and-gold Japanese pixel palette.
+ * Mounting controls in a fixed viewport overlay lets them use the natural
+ * side-bar gutters on ultra-wide landscape phones (e.g., 844x390, 932x430,
+ * 800x360) without cramping or obscuring the centered pixel-art canvas.
  */
 export class TouchControls {
-  private objects: Phaser.GameObjects.GameObject[] = [];
+  private root: HTMLDivElement;
   private moveControls: MoveControl[] = [];
   private abilityControls: AbilityControl[] = [];
   private pointerToAction = new Map<number, TouchMoveAction>();
   private cleanupListeners: Array<() => void> = [];
+  private fullscreenBtn?: HTMLButtonElement;
 
   constructor(private scene: Phaser.Scene) {
-    // Allow simultaneous thumbs (left/right + jump + multiple abilities).
-    scene.input.addPointer(4);
+    this.root = document.createElement('div');
+    this.root.className = 'veil-touch-layer';
+    this.root.setAttribute('aria-label', 'Touch controls');
 
-    this.makeMoveButton(74, GAME.HEIGHT - 74, 44, '◀', 'left', 0x211820, 0.56);
-    this.makeMoveButton(178, GAME.HEIGHT - 74, 44, '▶', 'right', 0x211820, 0.56);
-    this.makeMoveButton(GAME.WIDTH - 78, GAME.HEIGHT - 84, 52, '▲', 'jump', 0x9a433b, 0.58);
+    // Bottom-left movement cluster.
+    const moveGroup = document.createElement('div');
+    moveGroup.className = 'veil-touch-move';
+    moveGroup.append(
+      this.createMoveButton('left', '◀', 'Move left'),
+      this.createMoveButton('right', '▶', 'Move right'),
+    );
+    this.root.append(moveGroup);
 
-    for (const def of ABILITY_LAYOUT) {
-      this.makeAbilityButton(def);
+    // Bottom-right jump + ability cluster.
+    const actionGroup = document.createElement('div');
+    actionGroup.className = 'veil-touch-actions';
+    for (const def of ABILITY_DEFS) {
+      actionGroup.append(this.createAbilityButton(def));
     }
+    actionGroup.append(this.createMoveButton('jump', '▲', 'Jump / Double jump', 'vt-jump', 'JUMP'));
+    this.root.append(actionGroup);
 
-    const onSceneRelease = (pointer: Phaser.Input.Pointer) => this.releasePointer(pointer.id);
-    const onReleaseAll = () => this.releaseAll();
+    // User-initiated fullscreen toggle when the browser supports it.
+    this.setupFullscreenButton();
 
-    scene.input.on('pointerup', onSceneRelease);
-    scene.input.on('pointerupoutside', onSceneRelease);
-    scene.input.on('pointercancel', onSceneRelease);
-    scene.input.on('gameout', onReleaseAll);
+    document.body.append(this.root);
 
     const onBlur = () => this.releaseAll();
+    const onPause = () => {
+      this.releaseAll();
+      this.root.style.display = 'none';
+    };
+    const onResume = () => {
+      this.root.style.display = '';
+    };
     const onVisibility = () => {
       if (typeof document !== 'undefined' && document.hidden) this.releaseAll();
     };
+    const onFullscreenChange = () => this.syncFullscreenIcon();
 
-    if (typeof window !== 'undefined') {
-      window.addEventListener('blur', onBlur);
-      window.addEventListener('pagehide', onBlur);
-      this.cleanupListeners.push(() => {
-        window.removeEventListener('blur', onBlur);
-        window.removeEventListener('pagehide', onBlur);
-      });
-    }
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibility);
-      this.cleanupListeners.push(() => {
-        document.removeEventListener('visibilitychange', onVisibility);
-      });
-    }
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('pagehide', onBlur);
+    document.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
 
     const gameScene = scene.scene.get(SCENES.GAME);
-    gameScene?.events.on('pause', onReleaseAll);
-    gameScene?.events.on('shutdown', onReleaseAll);
+    gameScene?.events.on('pause', onPause);
+    gameScene?.events.on('resume', onResume);
+    gameScene?.events.on('shutdown', onPause);
+
     this.cleanupListeners.push(() => {
-      scene.input.off('pointerup', onSceneRelease);
-      scene.input.off('pointerupoutside', onSceneRelease);
-      scene.input.off('pointercancel', onSceneRelease);
-      scene.input.off('gameout', onReleaseAll);
-      gameScene?.events.off('pause', onReleaseAll);
-      gameScene?.events.off('shutdown', onReleaseAll);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('pagehide', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      gameScene?.events.off('pause', onPause);
+      gameScene?.events.off('resume', onResume);
+      gameScene?.events.off('shutdown', onPause);
     });
   }
 
-  private makeMoveButton(
-    x: number,
-    y: number,
-    radius: number,
-    glyph: string,
+  private createMoveButton(
     action: TouchMoveAction,
-    baseFill: number,
-    baseAlpha: number,
-  ): void {
-    const circle = this.scene.add
-      .circle(x, y, radius, baseFill, baseAlpha)
-      .setStrokeStyle(2.5, 0xe4ad80, 0.62)
-      .setScrollFactor(0)
-      .setDepth(DEPTH.hud)
-      .setInteractive(new Phaser.Geom.Circle(0, 0, radius + 12), Phaser.Geom.Circle.Contains);
+    glyph: string,
+    ariaLabel: string,
+    extraClass = '',
+    subLabel = '',
+  ): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = extraClass ? `veil-touch-btn ${extraClass}` : 'veil-touch-btn';
+    btn.setAttribute('aria-label', ariaLabel);
 
-    const label = this.scene.add
-      .text(x, y - (action === 'jump' ? 3 : 0), glyph, {
-        fontFamily: GAME.FONT,
-        fontSize: `${Math.round(radius * 0.72)}px`,
-        color: '#fff0dd',
-      })
-      .setOrigin(0.5)
-      .setScrollFactor(0)
-      .setDepth(DEPTH.hud + 1);
+    const icon = document.createElement('span');
+    icon.className = 'vt-icon';
+    icon.textContent = glyph;
+    btn.append(icon);
 
-    const control: MoveControl = { action, circle, label, pointers: new Set() };
+    if (subLabel) {
+      const label = document.createElement('span');
+      label.className = 'vt-label';
+      label.textContent = subLabel;
+      btn.append(label);
+    }
+
+    const control: MoveControl = { action, button: btn, pointers: new Set() };
     this.moveControls.push(control);
 
-    const updateVisual = () => {
-      const pressed = control.pointers.size > 0;
-      circle.setFillStyle(pressed ? 0xb34e43 : baseFill, pressed ? 0.85 : baseAlpha);
-      circle.setStrokeStyle(pressed ? 3 : 2.5, 0xf5d9a2, pressed ? 0.98 : 0.62);
-      circle.setScale(pressed ? 0.93 : 1);
-      label.setScale(pressed ? 0.93 : 1);
+    const syncVisual = () => {
+      btn.classList.toggle('is-pressed', control.pointers.size > 0);
     };
 
-    circle.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      // If this pointer was holding another move button, release it cleanly first.
-      const prev = this.pointerToAction.get(pointer.id);
-      if (prev && prev !== action) this.releasePointer(pointer.id);
+    btn.addEventListener('pointerdown', (event: PointerEvent) => {
+      event.preventDefault();
+      try {
+        btn.setPointerCapture(event.pointerId);
+      } catch {
+        // Synthetic events or unsupported browsers fall back to window cleanup.
+      }
+      const prev = this.pointerToAction.get(event.pointerId);
+      if (prev && prev !== action) this.releasePointer(event.pointerId);
 
-      this.pointerToAction.set(pointer.id, action);
-      control.pointers.add(pointer.id);
-      input.setTouchPointer(pointer.id, action, true);
-      updateVisual();
+      this.pointerToAction.set(event.pointerId, action);
+      control.pointers.add(event.pointerId);
+      input.setTouchPointer(event.pointerId, action, true);
+      syncVisual();
     });
 
-    const release = (pointer: Phaser.Input.Pointer) => {
-      if (!control.pointers.delete(pointer.id)) return;
-      if (this.pointerToAction.get(pointer.id) === action) {
-        this.pointerToAction.delete(pointer.id);
+    const release = (event: PointerEvent) => {
+      event.preventDefault();
+      if (!control.pointers.delete(event.pointerId)) return;
+      if (this.pointerToAction.get(event.pointerId) === action) {
+        this.pointerToAction.delete(event.pointerId);
       }
-      input.releaseTouchPointer(pointer.id);
-      updateVisual();
+      input.releaseTouchPointer(event.pointerId);
+      syncVisual();
     };
 
-    circle.on('pointerup', release);
-    circle.on('pointerupoutside', release);
-    circle.on('pointercancel', release);
-    circle.on('pointerout', release);
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('lostpointercapture', release);
 
-    this.objects.push(circle, label);
-    if (action === 'jump') {
-      const hint = this.scene.add
-        .text(x, y + radius * 0.48, 'JUMP', {
-          fontFamily: GAME.MONO,
-          fontSize: '10px',
-          color: '#f4d3a7',
-        })
-        .setOrigin(0.5)
-        .setScrollFactor(0)
-        .setDepth(DEPTH.hud + 1)
-        .setAlpha(0.85);
-      this.objects.push(hint);
-    }
+    return btn;
   }
 
-  private makeAbilityButton(def: (typeof ABILITY_LAYOUT)[number]): void {
-    const circle = this.scene.add
-      .circle(def.x, def.y, def.radius, def.fill, 0.56)
-      .setStrokeStyle(2, 0xe4ad80, 0.68)
-      .setScrollFactor(0)
-      .setDepth(DEPTH.hud)
-      .setInteractive(
-        new Phaser.Geom.Circle(0, 0, def.radius + 8),
-        Phaser.Geom.Circle.Contains,
-      );
+  private createAbilityButton(def: (typeof ABILITY_DEFS)[number]): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `veil-touch-btn ${def.className}`;
+    btn.setAttribute('aria-label', def.aria);
 
-    const icon = this.scene.add
-      .text(def.x, def.y - 5, def.icon, {
-        fontFamily: GAME.FONT,
-        fontSize: '19px',
-        color: '#fff0dd',
-      })
-      .setOrigin(0.5)
-      .setScrollFactor(0)
-      .setDepth(DEPTH.hud + 1);
+    const icon = document.createElement('span');
+    icon.className = 'vt-icon';
+    icon.textContent = def.icon;
 
-    const caption = this.scene.add
-      .text(def.x, def.y + 12, def.caption, {
-        fontFamily: GAME.MONO,
-        fontSize: '8.5px',
-        color: '#f4d3a7',
-      })
-      .setOrigin(0.5)
-      .setScrollFactor(0)
-      .setDepth(DEPTH.hud + 1);
+    const label = document.createElement('span');
+    label.className = 'vt-label';
+    label.textContent = def.label;
+
+    btn.append(icon, label);
 
     const control: AbilityControl = {
       ability: def.ability,
-      circle,
-      icon,
-      caption,
+      button: btn,
+      iconEl: icon,
       defaultIcon: def.icon,
-      baseFill: def.fill,
       lastText: def.icon,
       lastCooling: false,
     };
     this.abilityControls.push(control);
 
-    const setPressed = (pressed: boolean) => {
-      circle.setScale(pressed ? 0.9 : 1);
-      icon.setScale(pressed ? 0.9 : 1);
-      caption.setScale(pressed ? 0.9 : 1);
-      circle.setStrokeStyle(pressed ? 3 : 2, 0xf5d9a2, pressed ? 1 : 0.68);
-      if (pressed) {
-        circle.setFillStyle(0xb34e43, 0.9);
-      } else {
-        circle.setFillStyle(control.lastCooling ? 0x211820 : control.baseFill, control.lastCooling ? 0.42 : 0.56);
-      }
-    };
-
-    circle.on('pointerdown', () => {
-      setPressed(true);
+    btn.addEventListener('pointerdown', (event: PointerEvent) => {
+      event.preventDefault();
+      btn.classList.add('is-pressed');
       const gameScene = this.scene.scene.get(SCENES.GAME) as GameScene | undefined;
       gameScene?.abilities?.request(def.ability);
     });
-    circle.on('pointerup', () => setPressed(false));
-    circle.on('pointerupoutside', () => setPressed(false));
-    circle.on('pointercancel', () => setPressed(false));
-    circle.on('pointerout', () => setPressed(false));
 
-    this.objects.push(circle, icon, caption);
+    const release = () => btn.classList.remove('is-pressed');
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('pointerleave', release);
+    btn.addEventListener('lostpointercapture', release);
+
+    return btn;
+  }
+
+  private setupFullscreenButton(): void {
+    const doc = document as FullscreenDoc;
+    const supported = Boolean(doc.fullscreenEnabled || doc.webkitFullscreenEnabled);
+    if (!supported) return;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'veil-fullscreen-btn';
+    btn.setAttribute('aria-label', 'Toggle fullscreen');
+    btn.textContent = '⛶';
+    btn.addEventListener('click', (event) => {
+      event.preventDefault();
+      this.toggleFullscreen();
+    });
+
+    this.fullscreenBtn = btn;
+    this.root.append(btn);
+    this.syncFullscreenIcon();
+  }
+
+  private toggleFullscreen(): void {
+    const doc = document as FullscreenDoc;
+    const el = document.documentElement as FullscreenEl;
+    const isFull = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+
+    try {
+      if (isFull) {
+        if (doc.exitFullscreen) void doc.exitFullscreen().catch(() => {});
+        else if (doc.webkitExitFullscreen) void doc.webkitExitFullscreen();
+      } else {
+        if (el.requestFullscreen) void el.requestFullscreen().catch(() => {});
+        else if (el.webkitRequestFullscreen) void el.webkitRequestFullscreen();
+      }
+    } catch {
+      // Ignore browsers that reject fullscreen in restricted contexts.
+    }
+  }
+
+  private syncFullscreenIcon(): void {
+    if (!this.fullscreenBtn) return;
+    const doc = document as FullscreenDoc;
+    const isFull = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+    this.fullscreenBtn.textContent = isFull ? '✕' : '⛶';
+    this.fullscreenBtn.setAttribute('aria-label', isFull ? 'Exit fullscreen' : 'Enter fullscreen');
   }
 
   /** Sync cooldown indicators without allocating objects each frame. */
@@ -267,14 +289,11 @@ export class TouchControls {
 
       if (text !== ctrl.lastText) {
         ctrl.lastText = text;
-        ctrl.icon.setText(text);
-        ctrl.icon.setFontSize(cooling ? 13 : 19);
+        ctrl.iconEl.textContent = text;
       }
       if (cooling !== ctrl.lastCooling) {
         ctrl.lastCooling = cooling;
-        ctrl.circle.setFillStyle(cooling ? 0x211820 : ctrl.baseFill, cooling ? 0.42 : 0.56);
-        ctrl.icon.setAlpha(cooling ? 0.72 : 1);
-        ctrl.caption.setAlpha(cooling ? 0.55 : 0.95);
+        ctrl.button.classList.toggle('is-cooling', cooling);
       }
     }
   }
@@ -288,13 +307,7 @@ export class TouchControls {
     for (const control of this.moveControls) {
       if (control.action !== action) continue;
       if (control.pointers.delete(pointerId)) {
-        const pressed = control.pointers.size > 0;
-        const baseFill = action === 'jump' ? 0x9a433b : 0x211820;
-        const baseAlpha = action === 'jump' ? 0.58 : 0.56;
-        control.circle.setFillStyle(pressed ? 0xb34e43 : baseFill, pressed ? 0.85 : baseAlpha);
-        control.circle.setStrokeStyle(pressed ? 3 : 2.5, 0xf5d9a2, pressed ? 0.98 : 0.62);
-        control.circle.setScale(pressed ? 0.93 : 1);
-        control.label.setScale(pressed ? 0.93 : 1);
+        control.button.classList.toggle('is-pressed', control.pointers.size > 0);
       }
     }
   }
@@ -304,12 +317,10 @@ export class TouchControls {
     input.clearTouch();
     for (const control of this.moveControls) {
       control.pointers.clear();
-      const baseFill = control.action === 'jump' ? 0x9a433b : 0x211820;
-      const baseAlpha = control.action === 'jump' ? 0.58 : 0.56;
-      control.circle.setFillStyle(baseFill, baseAlpha);
-      control.circle.setStrokeStyle(2.5, 0xe4ad80, 0.62);
-      control.circle.setScale(1);
-      control.label.setScale(1);
+      control.button.classList.remove('is-pressed');
+    }
+    for (const ctrl of this.abilityControls) {
+      ctrl.button.classList.remove('is-pressed');
     }
   }
 
@@ -317,9 +328,9 @@ export class TouchControls {
     this.releaseAll();
     for (const off of this.cleanupListeners) off();
     this.cleanupListeners = [];
-    for (const object of this.objects) object.destroy();
-    this.objects = [];
+    this.root.remove();
     this.moveControls = [];
     this.abilityControls = [];
+    this.fullscreenBtn = undefined;
   }
 }
